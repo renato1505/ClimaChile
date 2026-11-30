@@ -1,0 +1,39 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Análisis meteorológico{% endblock %} | ClimaChile</title>
+  <link rel="icon" type="image/png" href="{% static 'tablero/favicon.png' %}">
+  {% block assets %}{% endblock %}
+  <link rel="stylesheet" href="{% static 'tablero/site.css' %}">
+  <script src="{% static 'tablero/filtros.js' %}" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <div class="brand"><span class="logo" aria-hidden="true">◉</span><div><strong>ClimaChile</strong><small>Observatorio de datos</small></div></div>
+      <nav aria-label="Vistas del tablero">
+        <div class="navlabel">EXPLORAR</div>
+        <a class="nav{% if vista == 'inicio' %} selected{% endif %}" {% if vista == 'inicio' %}aria-current="page"{% endif %} href="{% url 'inicio' %}?ciudad={{ ciudad }}&amp;dias={{ dias }}&amp;variable={{ variable }}"><span aria-hidden="true">◫</span> Vista general</a>
+        <a class="nav{% if vista == 'detalle' %} selected{% endif %}" {% if vista == 'detalle' %}aria-current="page"{% endif %} href="{% url 'detalle' %}?ciudad={{ ciudad }}&amp;dias={{ dias }}&amp;variable={{ variable }}"><span aria-hidden="true">▤</span> Vista de detalle</a>
+        <a class="nav{% if vista == 'mapa' %} selected{% endif %}" {% if vista == 'mapa' %}aria-current="page"{% endif %} href="{% url 'mapa' %}?ciudad={{ ciudad }}&amp;dias={{ dias }}&amp;variable={{ variable }}"><span aria-hidden="true">⌖</span> Mapa climático</a>
+      </nav>
+      <div class="note">Datos públicos en línea<br><strong>Open-Meteo Historical API</strong></div>
+    </aside>
+    <main>
+      {% block content %}{% endblock %}
+      <footer>
+        <p><strong>Fuente</strong> <a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo Historical Weather API</a> · {{ desde|date:'d/m/Y' }} — {{ hasta|date:'d/m/Y' }}.</p>
+        <p>ClimaChile tiene fines informativos y académicos y no reemplaza los avisos meteorológicos oficiales.</p>
+        <details>
+          <summary>Sobre los datos y sus límites</summary>
+          <p>Son estimaciones históricas de reanálisis, con una resolución espacial que puede omitir variaciones locales. El análisis se limita a Santiago, Valparaíso, Concepción, Temuco y Puerto Montt.</p>
+          <p>Temperatura en °C, precipitación en mm y viento en km/h. El período termina siete días antes de la fecha actual en Chile para dar margen a la actualización de la fuente. Las series faltantes se identifican como no disponibles. ClimaChile no solicita ni trata datos personales.</p>
+        </details>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

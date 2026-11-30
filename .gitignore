@@ -15,6 +15,7 @@ htmlcov/
 *.tmp
 *.bak
 staticfiles/
+evidencias/
 # Credenciales y configuración local
 .env
 .env.*

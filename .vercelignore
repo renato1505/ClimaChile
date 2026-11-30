@@ -11,6 +11,7 @@ __pycache__/
 !.env.example
 .vercel/
 staticfiles/
+evidencias/
 scripts/
 tablero/tests.py
 *.log

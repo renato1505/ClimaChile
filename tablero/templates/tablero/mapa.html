@@ -1,0 +1,75 @@
+{% extends 'tablero/base.html' %}
+{% load static %}
+{% block title %}Mapa climático de Chile{% endblock %}
+{% block assets %}
+  <link rel="stylesheet" href="{% static 'tablero/leaflet/leaflet.css' %}">
+  <script src="{% static 'tablero/leaflet/leaflet.js' %}" defer></script>
+  <script src="{% static 'tablero/mapa.js' %}" defer></script>
+{% endblock %}
+{% block content %}
+  <header>
+    <div>
+      <h1>Mapa climático de Chile</h1>
+      <p>Compara las condiciones meteorológicas de cinco ciudades de Chile, identifica diferencias territoriales y toma decisiones informadas con datos reales.</p>
+    </div>
+    <div class="tag">HISTÓRICO · DATOS REALES</div>
+  </header>
+  {% include 'tablero/filtros.html' %}
+  {% if faltantes %}
+    <section class="{% if disponibles %}notice{% else %}error{% endif %}" role="status">
+      {% if disponibles %}
+        <strong>Datos incompletos.</strong> Hay series completas para {{ disponibles }} de las cinco ciudades.
+      {% else %}
+        <strong>Datos no disponibles.</strong> No hay series completas para esta variable y período. Intenta más tarde o cambia los filtros.
+      {% endif %}
+    </section>
+  {% endif %}
+  <div class="map-layout">
+    <section class="chart map-card" aria-labelledby="map-title">
+      <div class="map-heading">
+        <h2 id="map-title">{{ titulo_variable }} <span>({{ unidad }})</span></h2>
+        <div class="map-controls" hidden>
+          <button type="button" data-map-view="ciudades">Ver ciudades</button>
+          <button type="button" data-map-view="chile">Ver Chile continental</button>
+        </div>
+      </div>
+      <p id="map-status" class="map-status" role="status" hidden>Cargando mapa geográfico…</p>
+      <noscript><p class="map-status">Activa JavaScript para explorar el mapa. La comparación por ciudad está disponible en esta página.</p></noscript>
+      <div id="mapa-climatico" role="region" aria-label="Mapa interactivo de las cinco ciudades" data-geometria="{% static 'tablero/sudamerica.geojson' %}" hidden></div>
+      <div class="map-legend" aria-label="Leyenda de colores">
+        <strong>Leyenda · {{ unidad }}</strong>
+        <ul>
+          {% for color, nivel in leyenda %}
+            <li><span class="map-dot" style="--dot: {{ color }}" aria-hidden="true"></span>{{ nivel }}</li>
+          {% endfor %}
+        </ul>
+        {% if distintos %}
+          <p>Tres tramos iguales de {{ minimo|floatformat:1 }} a {{ maximo|floatformat:1 }} {{ unidad }} para este período.</p>
+        {% endif %}
+      </div>
+    </section>
+    <section class="chart comparison-card" aria-labelledby="comparison-title">
+      <h2 id="comparison-title">Comparación por ciudad</h2>
+      {% if disponibles %}
+        <dl class="map-extremes">
+          <div><dt>Mayor valor</dt><dd>{{ mayores|join:', ' }} <strong>{{ maximo|floatformat:1 }} {{ unidad }}</strong></dd></div>
+          <div><dt>Menor valor</dt><dd>{{ menores|join:', ' }} <strong>{{ minimo|floatformat:1 }} {{ unidad }}</strong></dd></div>
+        </dl>
+      {% endif %}
+      <ul class="city-list">
+        {% for item in comparacion %}
+          <li>
+            <span class="map-dot" style="--dot: {{ item.color }}" aria-hidden="true"></span>
+            <span data-city-label>{{ item.nombre }}</span>
+            <button type="button" data-city="{{ item.slug }}" aria-label="Mostrar {{ item.nombre }} en el mapa" hidden>{{ item.nombre }}</button>
+            <strong>{% if item.valor is not None %}{{ item.valor|floatformat:1 }} {{ unidad }}{% else %}No disponible{% endif %}</strong>
+          </li>
+        {% endfor %}
+      </ul>
+      {% if variable == 'viento' %}
+        <p class="map-method">Promedio de las velocidades medias diarias a 10 m.</p>
+      {% endif %}
+    </section>
+  </div>
+  {{ marcadores|json_script:'mapa-ciudades' }}
+{% endblock %}

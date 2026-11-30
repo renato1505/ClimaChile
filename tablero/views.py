@@ -33,8 +33,20 @@ PLOT_LOCK = RLock()
 
 @lru_cache(maxsize=256)
 def consultar(slug,desde,hasta):
- nombre,lat,lon=CIUDADES[slug]
- respuesta=requests.get(API,params={'latitude':lat,'longitude':lon,'start_date':desde,'end_date':hasta,'daily':CAMPOS,'timezone':'America/Santiago','temperature_unit':'celsius','wind_speed_unit':'kmh','precipitation_unit':'mm'},timeout=18)
+ nombre=CIUDADES[slug][0]
+ diario=consultar_diario(slug,desde,hasta,CAMPOS)
+ valores=[validar_serie(diario,campo) for campo in CAMPOS.split(',')]
+ return [{'fecha':f,'temperatura':v[0],'lluvia':v[1],'viento':v[2],'ciudad':nombre} for f,v in zip(diario['time'],zip(*valores))]
+
+
+ERRORES_DATOS = (requests.RequestException, ValueError, KeyError, TypeError)
+PERIODOS = (7, 14, 30)
+VARIABLES_MAPA = ('temperatura', 'precipitacion', 'viento')
+
+
+def consultar_diario(slug,desde,hasta,campos):
+ _,lat,lon=CIUDADES[slug]
+ respuesta=requests.get(API,params={'latitude':lat,'longitude':lon,'start_date':desde,'end_date':hasta,'daily':campos,'timezone':'America/Santiago','temperature_unit':'celsius','wind_speed_unit':'kmh','precipitation_unit':'mm'},timeout=18)
  respuesta.raise_for_status()
  info=respuesta.json()
  if not isinstance(info, dict): raise ValueError('Respuesta JSON inválida.')
@@ -47,19 +59,24 @@ def consultar(slug,desde,hasta):
  fin=date.fromisoformat(hasta)
  esperadas=[(inicio+timedelta(days=i)).isoformat() for i in range((fin-inicio).days+1)]
  if not esperadas or fechas != esperadas: raise ValueError('Fechas incompletas o desordenadas.')
- valores=[diario.get(k) for k in CAMPOS.split(',')]
- if any(not isinstance(v,list) or len(v)!=len(fechas) for v in valores):
-  raise ValueError('La API devolvió series incompletas.')
- if any(not np.isfinite(numero(v)) for serie in valores for v in serie):
+ return diario
+
+
+def validar_serie(diario, campo):
+ valores=diario.get(campo)
+ if not isinstance(valores,list) or len(valores)!=len(diario['time']):
+  raise ValueError('La API devolvió una serie incompleta.')
+ numeros=[numero(v) for v in valores]
+ if not all(np.isfinite(v) for v in numeros):
   raise ValueError('Hay observaciones faltantes o no numéricas.')
- if any(numero(v)<0 for serie in valores[1:] for v in serie):
+ if campo.startswith(('wind_speed_', 'precipitation_')) and any(v<0 for v in numeros):
   raise ValueError('La lluvia y el viento no pueden ser negativos.')
- return [{'fecha':f,'temperatura':v[0],'lluvia':v[1],'viento':v[2],'ciudad':nombre} for f,v in zip(fechas,zip(*valores))]
+ return numeros
 
 
 def numero(v):
- try: return float(v) if v is not None else float('nan')
- except (TypeError,ValueError): return float('nan')
+ try: return float('nan') if isinstance(v,bool) else float(v)
+ except (TypeError,ValueError,OverflowError): return float('nan')
 
 def grafico(fig):
  io=BytesIO()
@@ -74,6 +91,12 @@ def estilo(ax):
  ax.grid(alpha=.16)
  ax.tick_params(labelsize=8)
 
+def eje_fechas(ax):
+ posiciones = ax.get_xticks()
+ etiquetas = ax.get_xticklabels()
+ paso = max(1, (len(posiciones) + 9) // 10)
+ ax.set_xticks(posiciones[::paso], [e.get_text() for e in etiquetas[::paso]], rotation=45)
+
 def dibujar(datos,detalle):
  colores=['#2563eb','#d94662','#0d9488','#b45309','#7c3aed']
  nombres=list(datos)
@@ -83,6 +106,7 @@ def dibujar(datos,detalle):
   fig,ax=plt.subplots(figsize=(8.1,3.1))
   for i,n in enumerate(nombres): ax.plot([r['fecha'][5:] for r in datos[n]],[numero(r['temperatura']) for r in datos[n]],label=n,color=colores[i],linewidth=2)
   ax.set_title('Temperatura media diaria por ciudad',loc='left',fontweight='bold',fontsize=12);ax.set_ylabel('°C');estilo(ax);ax.tick_params(axis='x',rotation=45);ax.legend(fontsize=7,ncol=min(3,len(nombres)))
+  eje_fechas(ax)
   figs.append(grafico(fig))
   # 2: precipitación total por ciudad
   fig,ax=plt.subplots(figsize=(8.1,3.1))
@@ -115,22 +139,37 @@ def dibujar(datos,detalle):
  fig,ax=plt.subplots(figsize=(8.1,3.1))
  for i,n in enumerate(nombres):ax.plot([r['fecha'][5:] for r in datos[n]],[numero(r['viento']) for r in datos[n]],label=n,color=colores[i],linewidth=1.9)
  ax.set_title('Viento máximo diario por ciudad',loc='left',fontweight='bold',fontsize=12);ax.set_ylabel('km/h');estilo(ax);ax.tick_params(axis='x',rotation=45);ax.legend(fontsize=7,ncol=min(3,len(nombres)))
+ eje_fechas(ax)
  figs.append(grafico(fig))
  return figs
 
+def contexto_filtros(request, vista):
+ ciudad = request.GET.get('ciudad', 'todas')
+ if ciudad not in CIUDADES:
+  ciudad = 'todas'
+ try:
+  dias = int(request.GET.get('dias', 14))
+ except ValueError:
+  dias = 14
+ if dias not in PERIODOS:
+  dias = 14
+ variable = request.GET.get('variable', 'temperatura')
+ if variable not in VARIABLES_MAPA:
+  variable = 'temperatura'
+ # Margen para la actualización de la API histórica.
+ hasta = timezone.localdate() - timedelta(days=7)
+ desde = hasta - timedelta(days=dias-1)
+ return {'vista': vista, 'ciudad': ciudad, 'ciudades': CIUDADES, 'dias': dias,
+         'periodos': PERIODOS, 'variable': variable, 'desde': desde, 'hasta': hasta}
+
+
 def tablero(request,detalle=False):
- ciudad=request.GET.get('ciudad','todas')
- if ciudad!='todas' and ciudad not in CIUDADES: ciudad='todas'
- try: dias=int(request.GET.get('dias',14))
- except ValueError:dias=14
- if dias not in (7,14,30):dias=14
- # Histórico termina 7 días atrás para evitar fechas sin datos en la API de archivo.
- hasta=timezone.localdate()-timedelta(days=7)
- desde=hasta-timedelta(days=dias-1)
+ context = contexto_filtros(request, 'detalle' if detalle else 'inicio')
+ ciudad, dias, desde, hasta = (context[k] for k in ('ciudad', 'dias', 'desde', 'hasta'))
  antes_desde=desde-timedelta(days=dias)
  antes_hasta=desde-timedelta(days=1)
  lista=list(CIUDADES) if ciudad=='todas' else [ciudad]
- context={'detalle':detalle,'ciudad':ciudad,'dias':dias,'ciudades':CIUDADES,'desde':desde,'hasta':hasta,'error':None,'graficos':[],'kpis':[],'fuente':API}
+ context.update(detalle=detalle, error=None, graficos=[], kpis=[], fuente=API)
  try:
   datos={CIUDADES[k][0]:consultar(k,str(desde),str(hasta)) for k in lista}
   prev={CIUDADES[k][0]:consultar(k,str(antes_desde),str(antes_hasta)) for k in lista}
@@ -150,9 +189,17 @@ def tablero(request,detalle=False):
     context['graficos']=dibujar(datos,detalle)
    finally:
     plt.close('all')
- except (requests.RequestException,ValueError,KeyError,TypeError) as exc:
+ except ERRORES_DATOS as exc:
   logger.warning('No fue posible generar el tablero: %s', exc)
   context['kpis']=[]
   context['graficos']=[]
   context['error']='No fue posible obtener los datos en línea desde Open-Meteo. Intenta nuevamente más tarde.'
+ descripciones = (
+  ('Burbujas de temperatura, precipitación y velocidad del viento por ciudad',
+   'Mapa de calor de temperatura diaria por ciudad, con marcas de precipitación desde 2 mm',
+   'Líneas de velocidad máxima diaria del viento por ciudad')
+  if detalle else
+  ('Líneas de temperatura media diaria por ciudad', 'Barras de precipitación acumulada por ciudad')
+ )
+ context['graficos_descriptivos'] = zip(context['graficos'], descripciones)
  return render(request,'tablero/dashboard.html',context)
