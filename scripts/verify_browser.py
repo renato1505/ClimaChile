@@ -139,7 +139,11 @@ def main():
             abrir(repositorio, args.github)
             titulo = repositorio.get_by_role('heading', name='Cambios de la segunda iteración', exact=True)
             expect(titulo).to_be_visible(timeout=30_000)
-            titulo.evaluate("(el) => el.scrollIntoView({block: 'start'})")
+            titulo.evaluate("""(el) => {
+                el.scrollIntoView({block: 'start', behavior: 'instant'});
+                window.scrollBy({top: -24, behavior: 'instant'});
+            }""")
+            expect(titulo).to_be_in_viewport()
             if destino:
                 repositorio.screenshot(path=destino / '09-github-segunda-iteracion.png', animations='disabled')
         navegador.close()
