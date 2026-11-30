@@ -131,3 +131,72 @@ La aplicación no usa base de datos ni requiere migraciones. La caché en memori
 Fuentes de configuración: [Django en Vercel](https://vercel.com/docs/frameworks/full-stack/django), [runtime Python](https://vercel.com/docs/functions/runtimes/python) y [API histórica Open-Meteo](https://open-meteo.com/en/docs/historical-weather-api).
 
 `check --deploy` puede advertir sobre HSTS para subdominios y precarga (W005/W021). No se activan sin confirmar el control y HTTPS de todos los subdominios; no impiden el despliegue.
+
+## Cambios de la segunda iteración
+
+Proyecto académico de Visualización de Datos · Evaluación N.º 4 · INACAP. Integrantes **Renato Valenzuela** y **Patricio Tapia**.
+
+### Qué cambió y por qué
+
+La EVA 3 comparaba fechas, tendencias y relaciones entre variables en las vistas General y Detalle. La EVA 4 incorpora [Mapa climático de Chile](https://climachile.vercel.app/mapa/) y responde **¿Cómo se distribuyen geográficamente las condiciones meteorológicas entre las ciudades analizadas durante un mismo período?**
+
+El mapa sitúa las cinco ciudades en sus coordenadas para mostrar su posición relativa y la distribución norte–sur. La cartografía de Natural Earth representa límites y costas. Los marcadores muestran valores de las ciudades consultadas y la lista ordenada facilita la comparación. La vista permite alternar entre el encuadre de las ciudades y el Chile continental.
+
+La navegación conserva el período al cambiar de vista. El mapa compara siempre las cinco ciudades y conserva el filtro previo de ciudad al volver a General o Detalle. Las vistas originales tienen textos alternativos específicos para los cinco gráficos, menos etiquetas de fecha superpuestas en las series y filtros que se ajustan al ancho disponible.
+
+### Variables y agregaciones
+
+| Selector | Serie diaria de Open-Meteo | Resumen por ciudad y período |
+|---|---|---|
+| Temperatura media (°C) | `temperature_2m_mean` | Promedio de las temperaturas medias diarias a 2 m para comparar el nivel térmico del período. |
+| Precipitación acumulada (mm) | `precipitation_sum` | Suma de los acumulados diarios para comparar la cantidad total en intervalos de igual duración. |
+| Velocidad media del viento (km/h) | `wind_speed_10m_mean` | Promedio de las velocidades medias diarias a 10 m para comparar el viento habitual del período. Detalle sigue mostrando los máximos diarios. |
+
+Las tres variables pueden consultarse para 7, 14 o 30 días. La interfaz muestra las fechas inclusivas y usa la misma ventana para las cinco ciudades. Al seleccionar un marcador se abren las tres mediciones de esa ciudad. Los extremos, el orden y la escala usan los valores mostrados con un decimal. La escala divide el rango disponible de cada selección en tres tramos iguales, usa un solo color en caso de empate total y muestra en gris las ciudades sin una serie completa. Los colores expresan diferencias relativas dentro de cada selección.
+
+### Propuesta de valor y uso responsable
+
+Compara las condiciones meteorológicas de cinco ciudades de Chile, identifica diferencias territoriales y toma decisiones informadas con datos reales. Los datos provienen de [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api) y son estimaciones históricas de reanálisis. Su resolución puede ocultar diferencias locales, y la cobertura del tablero se limita a las cinco ubicaciones; el mapa no extrapola valores entre ellas. El período termina siete días antes de la fecha actual en Chile para dar margen a la actualización de la fuente. Si una serie es incompleta, se muestra como **No disponible** y se excluye de los extremos. Las otras series válidas siguen disponibles.
+
+ClimaChile no solicita ni trata datos personales en la aplicación. Tiene fines informativos y académicos y no reemplaza los avisos meteorológicos oficiales.
+
+### Tecnologías y ejecución
+
+Python 3.14 y Django sirven las vistas y consultan Open-Meteo con Requests. NumPy y Matplotlib generan los gráficos existentes. Leaflet 1.9.4 y un GeoJSON derivado de Natural Earth Admin 0 Countries 1:50m v5.1.1 se sirven como archivos estáticos del proyecto. La cartografía se entrega desde ClimaChile y funciona sin un proveedor externo de teselas. El despliegue conserva el proyecto Django en Vercel. [Leaflet](https://leafletjs.com/install.html) · [Natural Earth](https://www.naturalearthdata.com/downloads/50m-cultural-vectors/50m-admin-0-countries-2/)
+
+Desde PowerShell, con Python 3.14:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:DEBUG = "true"
+.\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
+```
+
+Abre `http://127.0.0.1:8000/`, `/detalle/` o `/mapa/` en el navegador.
+
+### Verificación reproducible
+
+```powershell
+.\.venv\Scripts\python.exe manage.py check
+.\.venv\Scripts\python.exe manage.py test tablero
+.\.venv\Scripts\python.exe manage.py collectstatic --noinput
+.\.venv\Scripts\python.exe scripts/verify_live.py
+.\.venv\Scripts\python.exe scripts/verify_map.py http://127.0.0.1:8000
+```
+
+Para la verificación interactiva, instala Playwright en el entorno local y ejecuta el script con Microsoft Edge instalado. Se puede usar la URL pública con el mismo script y guardar capturas con `--capturas evidencias`.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install playwright
+.\.venv\Scripts\python.exe scripts/verify_browser.py http://127.0.0.1:8000
+```
+
+### Resultados del 30 de noviembre de 2026
+
+- Django pasó las cinco pruebas originales y cuatro nuevas del mapa. Las pruebas nuevas cubren agregaciones, coordenadas, filtros inválidos, empate, fallo de red, recuperación de series incompletas y distinción entre cero y dato faltante.
+- Con datos reales se verificaron las 36 combinaciones de General y Detalle y las nueve combinaciones del mapa. Se recalcularon los indicadores, las agregaciones y el orden de los marcadores mediante consultas a Open-Meteo. Las cinco coordenadas originales se comprobaron sobre el contorno de Chile.
+- En Edge se probaron las tres vistas a 1440 y 390 px, navegación, filtros, leyenda, encuadres, apertura de marcadores y consola. Los estilos se recopilaron correctamente con `collectstatic`.
+- La revisión de archivos versionados y las reglas de exclusión verificaron que las credenciales, el entorno virtual y las capturas locales quedan fuera del repositorio y del paquete de Vercel.
+
+[Repositorio de GitHub](https://github.com/renato1505/ClimaChile) · [Aplicación pública en Vercel](https://climachile.vercel.app/)
