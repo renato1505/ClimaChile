@@ -8,7 +8,9 @@ from playwright.sync_api import expect, sync_playwright
 
 def abrir(pagina, url):
     respuesta = pagina.goto(url, wait_until='load', timeout=120_000)
-    assert respuesta.status == 200 and respuesta.url.startswith(url.split('?', 1)[0]), respuesta.url
+    esperado = urlsplit(url)
+    recibido = urlsplit(respuesta.url)
+    assert respuesta.status == 200 and recibido[:3] == esperado[:3], respuesta.url
 
 
 def ventana(contexto, incidencias):

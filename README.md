@@ -198,5 +198,6 @@ Para la verificación interactiva, instala Playwright en el entorno local y ejec
 - Con datos reales se verificaron las 36 combinaciones de General y Detalle y las nueve combinaciones del mapa. Se recalcularon los indicadores, las agregaciones y el orden de los marcadores mediante consultas a Open-Meteo. Las cinco coordenadas originales se comprobaron sobre el contorno de Chile.
 - En Edge se probaron las tres vistas a 1440 y 390 px, navegación, filtros, leyenda, encuadres, apertura de marcadores y consola. Los estilos se recopilaron correctamente con `collectstatic`.
 - La revisión de archivos versionados y las reglas de exclusión verificaron que las credenciales, el entorno virtual y las capturas locales quedan fuera del repositorio y del paquete de Vercel.
+- En el dominio de producción, sin iniciar sesión, se verificaron las 36 páginas de General y Detalle, sus 90 PNG y las nueve combinaciones del mapa. Los indicadores se contrastaron con Open-Meteo. Las rutas de configuración local, metadatos de Git y capturas devolvieron HTTP 404.
 
 [Repositorio de GitHub](https://github.com/renato1505/ClimaChile) · [Aplicación pública en Vercel](https://climachile.vercel.app/)
